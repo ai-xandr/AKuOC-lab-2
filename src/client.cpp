@@ -3,7 +3,7 @@
 #include <iostream>
 #include <vector>
 
-bool readReply(int fd, std::string_view request) {
+bool readReply(int fd, const std::string &request) {
     std::string reply;
     if (!readLine(fd, reply)) {
         std::cerr << "Incomplete server response\n";
@@ -22,7 +22,7 @@ bool readReply(int fd, std::string_view request) {
     return false;
 }
 
-bool validRequest(std::string_view request) {
+bool validRequest(const std::string &request) {
     if (request != "ping" &&
         (request.compare(0, 4, "say ") != 0 || request.size() == 4)) {
         std::cerr << "Commands: ping, say <message>, history, exit\n";
@@ -77,21 +77,16 @@ bool exchange(int port, const std::string &request, std::vector<std::string> &hi
 }
 
 int main(int argc, char *argv[]) {
+    if (argc != 2) {
+        std::cerr << "Usage: client --port=NUMBER\n";
+        return 1;
+    }
     int port = readPort(argv[1]);
     if (port == 0) {
         return 1;
     }
 
     std::vector<std::string> history;
-    if (argc == 3 || (argc == 4 && std::string_view(argv[2]) == "say")) {
-        std::string request = argc == 3 ? argv[2] : std::string("say ") + argv[3];
-        return exchange(port, request, history) ? 0 : 1;
-    }
-    if (argc > 2) {
-        std::cerr << "Usage: client --port=NUMBER [ping | history | say \"message\"]\n";
-        return 1;
-    }
-
     std::cout << "Commands: ping, say <message>, history, exit\n";
     std::string request;
     while (std::cout << "> " && std::getline(std::cin, request)) {

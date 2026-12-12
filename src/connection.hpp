@@ -8,20 +8,20 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
-#include <string_view>
 
 inline constexpr std::size_t maxRequestSize = 1024;
 
 inline int readPort(const char *argument) {
-    constexpr std::string_view prefix = "--port=";
-    if (argument == nullptr || std::string_view(argument).substr(0, prefix.size()) != prefix) {
+    const std::string prefix = "--port=";
+    const std::string flag = argument == nullptr ? "" : argument;
+    if (flag.compare(0, prefix.size(), prefix) != 0) {
         std::fputs("Specify --port=NUMBER (1 to 65535)\n", stderr);
         return 0;
     }
-    const char *value = argument + prefix.size();
+    const std::string value = flag.substr(prefix.size());
     char *end;
-    long port = std::strtol(value, &end, 10);
-    if (std::string_view(value).find_first_not_of("0123456789") != std::string_view::npos ||
+    long port = std::strtol(value.c_str(), &end, 10);
+    if (value.find_first_not_of("0123456789") != std::string::npos ||
         port < 1 || port > 65535 || *end != '\0') {
         std::fputs("Invalid port. Use a number from 1 to 65535\n", stderr);
         return 0;
@@ -37,9 +37,10 @@ inline sockaddr_in localAddress(int port) {
     return address;
 }
 
-inline bool sendMessage(int fd, std::string_view message) {
-    while (!message.empty()) {
-        auto count = send(fd, message.data(), message.size(), MSG_NOSIGNAL);
+inline bool sendMessage(int fd, const std::string &message) {
+    std::size_t sent = 0;
+    while (sent < message.size()) {
+        auto count = send(fd, message.data() + sent, message.size() - sent, MSG_NOSIGNAL);
         if (count == -1 && errno == EINTR) {
             continue;
         }
@@ -51,7 +52,7 @@ inline bool sendMessage(int fd, std::string_view message) {
             std::fputs("Incomplete send\n", stderr);
             return false;
         }
-        message.remove_prefix(count);
+        sent += count;
     }
     return true;
 }
