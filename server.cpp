@@ -1,7 +1,5 @@
 #include "connection.hpp"
 
-#include <cstring>
-
 bool startListening(int fd, int port) {
     int reuse = 1;
     if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == -1) {
@@ -10,7 +8,7 @@ bool startListening(int fd, int port) {
     }
 
     auto address = localAddress(port);
-    if (bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == -1) {
+    if (bind(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == -1) {
         std::perror("bind");
         return false;
     }
@@ -21,21 +19,34 @@ bool startListening(int fd, int port) {
     return true;
 }
 
-void replyToPing(int fd) {
-    char message[5];
-    if (!readMessage(fd, message)) {
+void handleRequest(int fd) {
+    std::string request;
+    if (!readLine(fd, request)) {
         return;
     }
-    if (std::memcmp(message, "ping", 4) != 0) {
-        std::fputs("Expected ping\n", stderr);
-        return;
+
+    if (request == "ping") {
+        std::puts("Received: ping");
+        if (sendMessage(fd, "pong\n")) {
+            std::puts("Sent: pong");
+        }
+    } else if (request.compare(0, 4, "say ") == 0 && request.size() > 4) {
+        if (sendMessage(fd, "ok\n")) {
+            std::puts("say -> message accepted");
+        }
+    } else {
+        std::puts("Unknown command");
+        sendMessage(fd, "error: expected ping or say <message>\n");
     }
-    sendMessage(fd, "pong");
 }
 
-int main(int argc, char* argv[]) {
-    int port = readPort(argc, argv);
-    if (port == 0) {
+int main(int argc, char *argv[]) {
+    if (argc > 2) {
+        std::fputs("Usage: server [--port=NUMBER]\n", stderr);
+        return 1;
+    }
+    int port = argc == 1 ? 0 : readPort(argv[1]);
+    if (argc == 2 && port == 0) {
         return 1;
     }
 
@@ -49,6 +60,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    sockaddr_in address{};
+    socklen_t addressSize = sizeof(address);
+    if (getsockname(listener, reinterpret_cast<sockaddr *>(&address), &addressSize) == -1) {
+        std::perror("getsockname");
+        close(listener);
+        return 1;
+    }
+    port = ntohs(address.sin_port);
+
     std::printf("Listening on 127.0.0.1:%d\n", port);
     std::fflush(stdout);
     while (true) {
@@ -61,7 +81,14 @@ int main(int argc, char* argv[]) {
             close(listener);
             return 1;
         }
-        replyToPing(client);
-        close(client);
+        std::printf("\nTCP connection accepted on port %d\n", port);
+        std::fflush(stdout);
+        handleRequest(client);
+        if (close(client) == -1) {
+            std::perror("close");
+        } else {
+            std::puts("TCP connection closed");
+        }
+        std::fflush(stdout);
     }
 }
